@@ -1,0 +1,42 @@
+{
+  "titulo": "Velocidad potencial de propagacion",
+  "unidad": "m/min",
+  "imagen": "velocidad_propagacion.png",
+  "bounds": [
+    [
+      39.016276654363274,
+      -0.29984008452940847
+    ],
+    [
+      39.03492691127524,
+      -0.2761222406701583
+    ]
+  ],
+  "leyenda": [
+    {
+      "etiqueta": "< 1",
+      "color": "#2166ac"
+    },
+    {
+      "etiqueta": "1–< 3",
+      "color": "#67a9cf"
+    },
+    {
+      "etiqueta": "3–< 6",
+      "color": "#d1e5f0"
+    },
+    {
+      "etiqueta": "6–< 10",
+      "color": "#fee090"
+    },
+    {
+      "etiqueta": "10–< 20",
+      "color": "#f46d43"
+    },
+    {
+      "etiqueta": "≥ 20",
+      "color": "#a50026"
+    }
+  ],
+  "descripcion": "Simulacion local de FlamMap con viento y humedad constantes. Parametros de copas simplificados. No representa un incendio activo ni una prediccion validada."
+}

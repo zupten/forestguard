@@ -50,7 +50,152 @@ export default function App() {
 
     const cancelacion = new AbortController()
     const incendios = L.featureGroup().addTo(instancia)
+    // Cargar el resultado local de FlamMap de forma independiente de la API.
+    async function cargarSimulacion() {
+      try {
+        const ruta = '/simulaciones/barx'
+        const respuesta = await fetch(
+          `${ruta}/velocidad_propagacion.json`,
+          { signal: cancelacion.signal },
+        )
 
+        if (!respuesta.ok) {
+          throw new Error(`HTTP ${respuesta.status}`)
+        }
+
+        const datos: {
+          titulo: string
+          unidad: string
+          imagen: string
+          bounds: [[number, number], [number, number]]
+          leyenda: { etiqueta: string; color: string }[]
+          descripcion: string
+        } = await respuesta.json()
+
+        if (cancelacion.signal.aborted) return
+
+        const simulacion = L.imageOverlay(
+          `${ruta}/${datos.imagen}`,
+          datos.bounds,
+          {
+            opacity: 0.7,
+            className: 'simulacion-raster',
+            attribution: 'FlamMap local · Escenario de demostración',
+          },
+        )
+
+        simulacion.on('error', () => {
+          console.error('No se pudo cargar la imagen de la simulación.')
+        })
+
+        simulacion.addTo(instancia)
+        // Mostrar la leyenda y controlar la opacidad de la simulacion.
+        const PanelSimulacion = L.Control.extend({
+          onAdd() {
+            const panel = L.DomUtil.create('section', 'panel-simulacion')
+            panel.setAttribute('aria-label', 'Información de la simulación')
+
+            // Evitar que la interacción con el panel mueva el mapa.
+            L.DomEvent.disableClickPropagation(panel)
+            L.DomEvent.disableScrollPropagation(panel)
+
+            const titulo = document.createElement('h2')
+            titulo.textContent = datos.titulo
+            panel.append(titulo)
+
+            const unidad = document.createElement('p')
+            unidad.textContent = `Unidad: ${datos.unidad}`
+            panel.append(unidad)
+
+            const lista = document.createElement('ul')
+            lista.className = 'leyenda-simulacion'
+
+            for (const entrada of datos.leyenda) {
+              const fila = document.createElement('li')
+
+              const muestra = document.createElement('span')
+              muestra.className = 'leyenda-color'
+              muestra.style.backgroundColor = entrada.color
+              muestra.setAttribute('aria-hidden', 'true')
+
+              const texto = document.createElement('span')
+              texto.textContent = `${entrada.etiqueta} ${datos.unidad}`
+
+              fila.append(muestra, texto)
+              lista.append(fila)
+            }
+
+            panel.append(lista)
+
+            const etiqueta = document.createElement('label')
+            etiqueta.className = 'control-opacidad'
+
+            const valor = document.createElement('span')
+            const opacidadInicial = Math.round((simulacion.options.opacity ?? 0.7) * 100)
+            valor.textContent = 'Opacidad: ' + opacidadInicial + ' %'
+
+            const deslizador = document.createElement('input')
+            deslizador.type = 'range'
+            deslizador.min = '0'
+            deslizador.max = '100'
+            deslizador.step = '5'
+            deslizador.value = String(opacidadInicial)
+            deslizador.setAttribute('aria-label', 'Opacidad de la simulación')
+
+            deslizador.addEventListener('input', () => {
+              const porcentaje = Number(deslizador.value)
+              simulacion.setOpacity(porcentaje / 100)
+              valor.textContent = `Opacidad: ${porcentaje} %`
+            })
+
+            etiqueta.append(valor, deslizador)
+            panel.append(etiqueta)
+
+            const detalles = document.createElement('details')
+            const resumen = document.createElement('summary')
+            resumen.textContent = 'Cómo interpretar el mapa'
+
+            const explicacion = document.createElement('p')
+            explicacion.textContent =
+              'Los colores representan intervalos de velocidad potencial de ' +
+              'propagación, no probabilidades de incendio ni niveles de riesgo. ' +
+              'Por ejemplo, 10 m/min expresa una velocidad modelada de diez metros ' +
+              'por minuto bajo las condiciones del escenario. No muestra el avance ' +
+              'de un incendio desde un punto de ignición.'
+
+            const escenario = document.createElement('p')
+            escenario.textContent = datos.descripcion
+
+            detalles.append(resumen, explicacion, escenario)
+            panel.append(detalles)
+
+            return panel
+          },
+        })
+
+        const panelSimulacion = new PanelSimulacion({
+          position: 'bottomright',
+        })
+        panelSimulacion.addTo(instancia)
+
+        // Ocultar la leyenda cuando se desactive la capa.
+        simulacion.on('remove', () => panelSimulacion.remove())
+        simulacion.on('add', () => panelSimulacion.addTo(instancia))
+        L.control.layers(
+          {},
+          {
+            'Incendios históricos EGIF': incendios,
+            [`${datos.titulo} (${datos.unidad})`]: simulacion,
+          },
+          { collapsed: false },
+        ).addTo(instancia)
+      } catch (error) {
+        if (cancelacion.signal.aborted) return
+        console.error('Error al cargar la simulación:', error)
+      }
+    }
+
+    void cargarSimulacion()
     async function cargarIncendios() {
       try {
         const respuesta = await fetch('/api/incendios', {
@@ -157,7 +302,8 @@ export default function App() {
         <p role="status">{estado}</p>
         <p>
           Azul: estación BARX · Rojo: incendios históricos EGIF.
-          No indica incendios activos ni predicciones.
+          Simulación local con parámetros de copas simplificados.
+          No representa incendios activos ni una predicción validada.
         </p>
       </footer>
     </main>
