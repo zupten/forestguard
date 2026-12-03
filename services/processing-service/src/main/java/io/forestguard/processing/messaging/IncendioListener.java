@@ -42,12 +42,12 @@ public class IncendioListener {
                     "La clave no coincide con el numero de parte");
         }
 
-        boolean insertado = repository.guardarSiNoExiste(incendio);
+        boolean insertado = repository.guardarOActualizar(incendio);
 
         log.info(
                 "Parte={}, resultado={}, particion={}, offset={}",
                 incendio.numeroParte(),
-                insertado ? "insertado" : "ya existente",
+                insertado ? "guardado/actualizado" : "sin cambios",
                 mensaje.partition(),
                 mensaje.offset()
         );

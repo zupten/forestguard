@@ -1,5 +1,5 @@
 {
-  "titulo": "Velocidad potencial de propagacion",
+  "titulo": "Velocidad potencial de propagación",
   "unidad": "m/min",
   "imagen": "velocidad_propagacion.png",
   "bounds": [
@@ -38,5 +38,6 @@
       "color": "#a50026"
     }
   ],
-  "descripcion": "Simulacion local de FlamMap con viento y humedad constantes. Parametros de copas simplificados. No representa un incendio activo ni una prediccion validada."
+  "interpretacion": "Velocidad potencial del frente bajo las condiciones del escenario. No representa la probabilidad de incendio.",
+  "descripcion": "Simulación local con viento y humedad constantes y parámetros de copas simplificados. Los colores son intervalos de valores, no niveles de riesgo. No representa un incendio activo, su evolución temporal ni una predicción validada."
 }

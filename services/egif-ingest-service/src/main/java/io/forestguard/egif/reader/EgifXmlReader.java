@@ -1,6 +1,7 @@
 package io.forestguard.egif.reader;
 
 import java.nio.file.Path;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -58,7 +59,7 @@ public class EgifXmlReader {
 
         for (int i = 0; i < registros.getLength(); i++) {
             Node registro = registros.item(i);
-            String numero = texto(xpath, registro, "numeroparte");
+            String numero = texto(registro, "numeroparte");
 
             try {
                 if (!numeros.add(numero)) {
@@ -66,21 +67,24 @@ public class EgifXmlReader {
                 }
 
                 double latitud = coordenada(
-                        texto(xpath, registro, "pif_localizacion/latitud"),
+                        texto(registro, "pif_localizacion/latitud"),
                         -90, 90);
                 double longitud = coordenada(
-                        texto(xpath, registro, "pif_localizacion/longitud"),
+                        texto(registro, "pif_localizacion/longitud"),
                         -180, 180);
 
                 incendios.add(new IncendioEgif(
                         numero,
-                        texto(xpath, registro, "pif_localizacion/idprovincia"),
-                        texto(xpath, registro, "pif_localizacion/idmunicipio"),
+                        texto(registro, "pif_localizacion/idprovincia"),
+                        texto(registro, "pif_localizacion/idmunicipio"),
                         LocalDateTime.parse(
-                                texto(xpath, registro, "pif_tiempos/deteccion")),
+                                texto(registro, "pif_tiempos/deteccion")),
                         latitud,
                         longitud,
-                        texto(xpath, registro, "pif_localizacion/iddatum")
+                        texto(registro, "pif_localizacion/iddatum"),
+                        texto(registro, "pif_causa/idcausa"),
+                        new BigDecimal(texto(registro, "pif_perdidas/superficiearboladatotal")),
+                        new BigDecimal(texto(registro, "pif_perdidas/superficienoarboladatotal"))
                 ));
             } catch (Exception exception) {
                 throw new IllegalArgumentException(
@@ -91,11 +95,37 @@ public class EgifXmlReader {
         return List.copyOf(incendios);
     }
 
-    private String texto(XPath xpath, Node nodo, String ruta) throws Exception {
-        String valor = xpath.evaluate(ruta, nodo).trim();
+    private String texto(Node nodo, String ruta) {
+        Node actual = nodo;
+
+        // Recorrer solo los hijos directos de cada nivel.
+        for (String nombre : ruta.split("/")) {
+            Node encontrado = null;
+
+            for (Node hijo = actual.getFirstChild();
+                    hijo != null;
+                    hijo = hijo.getNextSibling()) {
+
+                if (hijo.getNodeType() == Node.ELEMENT_NODE
+                        && nombre.equals(hijo.getNodeName())) {
+                    encontrado = hijo;
+                    break;
+                }
+            }
+
+            if (encontrado == null) {
+                throw new IllegalArgumentException(
+                        "Campo obligatorio ausente: " + ruta);
+            }
+
+            actual = encontrado;
+        }
+
+        String valor = actual.getTextContent().trim();
 
         if (valor.isEmpty()) {
-            throw new IllegalArgumentException("Campo obligatorio ausente: " + ruta);
+            throw new IllegalArgumentException(
+                    "Campo obligatorio ausente: " + ruta);
         }
 
         return valor;

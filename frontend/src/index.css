@@ -83,3 +83,32 @@ body {
   cursor: pointer;
   font-weight: bold;
 }
+
+/* Ficha legible de cada incendio historico. */
+.incendio-popup .leaflet-popup-content {
+  width: 300px !important;
+  max-width: calc(100vw - 80px);
+  margin: 14px 18px;
+  font: 13px/1.5 Arial, sans-serif;
+}
+.incendio-ficha h3 {
+  margin: 0 14px 10px 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #991b1b;
+}
+.incendio-ficha dl {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1px;
+  margin: 0;
+}
+.incendio-ficha dt { color: #64748b; font-size: 12px; }
+.incendio-ficha dd { margin: 0 0 7px; font-weight: 600; overflow-wrap: anywhere; }
+.incendio-popup .incendio-nota {
+  margin: 8px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid #e2e8f0;
+  color: #64748b;
+  font-size: 12px;
+}

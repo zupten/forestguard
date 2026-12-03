@@ -1,0 +1,43 @@
+{
+  "titulo": "Longitud de llama",
+  "unidad": "m",
+  "imagen": "longitud_llama.png",
+  "bounds": [
+    [
+      39.016276654363274,
+      -0.29984008452940847
+    ],
+    [
+      39.03492691127524,
+      -0.2761222406701583
+    ]
+  ],
+  "leyenda": [
+    {
+      "etiqueta": "< 0.5",
+      "color": "#2166ac"
+    },
+    {
+      "etiqueta": "0.5–< 1",
+      "color": "#67a9cf"
+    },
+    {
+      "etiqueta": "1–< 2",
+      "color": "#d1e5f0"
+    },
+    {
+      "etiqueta": "2–< 4",
+      "color": "#fee090"
+    },
+    {
+      "etiqueta": "4–< 8",
+      "color": "#f46d43"
+    },
+    {
+      "etiqueta": "≥ 8",
+      "color": "#a50026"
+    }
+  ],
+  "interpretacion": "Longitud modelada de la llama; no equivale a su altura vertical ni a la altura de los árboles.",
+  "descripcion": "Simulación local con viento y humedad constantes y parámetros de copas simplificados. Los colores son intervalos de valores, no niveles de riesgo. No representa un incendio activo, su evolución temporal ni una predicción validada."
+}

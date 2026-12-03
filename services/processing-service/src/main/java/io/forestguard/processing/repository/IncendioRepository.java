@@ -18,7 +18,7 @@ public class IncendioRepository {
     }
 
     @Transactional
-    public boolean guardarSiNoExiste(IncendioEgif incendio) {
+    public boolean guardarOActualizar(IncendioEgif incendio) {
         // Correspondencia verificada para la muestra EGIF actual.
         if (!"2".equals(incendio.datumOrigen())) {
             throw new IllegalArgumentException(
@@ -29,16 +29,24 @@ public class IncendioRepository {
         int filas = jdbc.update("""
                 INSERT INTO incendios (
                     numero_parte, provincia, municipio, fecha_deteccion,
-                    latitud_origen, longitud_origen, datum_origen, ubicacion
+                    latitud_origen, longitud_origen, datum_origen, ubicacion,
+                    causa_codigo, superficie_arbolada, superficie_no_arbolada
                 )
                 VALUES (
                     ?, ?, ?, ?, ?, ?, ?,
                     ST_Transform(
                         ST_SetSRID(ST_MakePoint(?, ?), 4258),
                         4326
-                    )
+                    ),
+                    ?, ?, ?
                 )
-                ON CONFLICT (numero_parte) DO NOTHING
+                ON CONFLICT (numero_parte) DO UPDATE SET
+                    causa_codigo = COALESCE(
+                        EXCLUDED.causa_codigo, incendios.causa_codigo),
+                    superficie_arbolada = COALESCE(
+                        EXCLUDED.superficie_arbolada, incendios.superficie_arbolada),
+                    superficie_no_arbolada = COALESCE(
+                        EXCLUDED.superficie_no_arbolada, incendios.superficie_no_arbolada)
                 """,
                 incendio.numeroParte(),
                 incendio.provincia(),
@@ -48,7 +56,10 @@ public class IncendioRepository {
                 incendio.longitud(),
                 incendio.datumOrigen(),
                 incendio.longitud(),
-                incendio.latitud()
+                incendio.latitud(),
+                incendio.causaCodigo(),
+                incendio.superficieArbolada(),
+                incendio.superficieNoArbolada()
         );
 
         return filas == 1;

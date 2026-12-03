@@ -1,6 +1,7 @@
 package io.forestguard.api.dto;
 
 import java.time.LocalDateTime;
+import java.math.BigDecimal;
 
 public record IncendioResponse(
         String numeroParte,
@@ -8,5 +9,8 @@ public record IncendioResponse(
         String municipio,
         LocalDateTime fechaDeteccion,
         double latitud,
-        double longitud
+        double longitud,
+        String causaCodigo,
+        BigDecimal superficieArbolada,
+        BigDecimal superficieNoArbolada
 ) {}

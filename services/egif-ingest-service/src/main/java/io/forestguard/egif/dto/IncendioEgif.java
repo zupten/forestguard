@@ -1,6 +1,7 @@
 package io.forestguard.egif.dto;
 
 import java.time.LocalDateTime;
+import java.math.BigDecimal;
 
 public record IncendioEgif(
         String numeroParte,
@@ -9,6 +10,9 @@ public record IncendioEgif(
         LocalDateTime fechaDeteccion,
         Double latitud,
         Double longitud,
-        String datumOrigen
+        String datumOrigen,
+        String causaCodigo,
+        BigDecimal superficieArbolada,
+        BigDecimal superficieNoArbolada
 ) {
 }

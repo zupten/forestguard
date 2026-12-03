@@ -1,5 +1,7 @@
+import { describirCausa } from './datos/causasEgif'
 import { useEffect, useRef, useState } from 'react'
 import * as L from 'leaflet'
+import { agregarSimulaciones } from './simulaciones'
 
 const BARX: L.LatLngTuple = [39.016944, -0.304722]
 const INCENDIO: L.LatLngTuple = [39.041747, -0.293315]
@@ -16,6 +18,9 @@ export default function App() {
     fechaDeteccion: string
     latitud: number
     longitud: number
+    causaCodigo: string | null
+    superficieArbolada: number | null
+    superficieNoArbolada: number | null
   }
   const contenedor = useRef<HTMLDivElement>(null)
   const mapa = useRef<L.Map | null>(null)
@@ -50,152 +55,11 @@ export default function App() {
 
     const cancelacion = new AbortController()
     const incendios = L.featureGroup().addTo(instancia)
-    // Cargar el resultado local de FlamMap de forma independiente de la API.
-    async function cargarSimulacion() {
-      try {
-        const ruta = '/simulaciones/barx'
-        const respuesta = await fetch(
-          `${ruta}/velocidad_propagacion.json`,
-          { signal: cancelacion.signal },
-        )
+    const limpiarSimulaciones = agregarSimulaciones(instancia, cancelacion.signal)
+    L.control.layers({}, { 'Incendios históricos EGIF': incendios }, {
+      collapsed: false,
+    }).addTo(instancia)
 
-        if (!respuesta.ok) {
-          throw new Error(`HTTP ${respuesta.status}`)
-        }
-
-        const datos: {
-          titulo: string
-          unidad: string
-          imagen: string
-          bounds: [[number, number], [number, number]]
-          leyenda: { etiqueta: string; color: string }[]
-          descripcion: string
-        } = await respuesta.json()
-
-        if (cancelacion.signal.aborted) return
-
-        const simulacion = L.imageOverlay(
-          `${ruta}/${datos.imagen}`,
-          datos.bounds,
-          {
-            opacity: 0.7,
-            className: 'simulacion-raster',
-            attribution: 'FlamMap local · Escenario de demostración',
-          },
-        )
-
-        simulacion.on('error', () => {
-          console.error('No se pudo cargar la imagen de la simulación.')
-        })
-
-        simulacion.addTo(instancia)
-        // Mostrar la leyenda y controlar la opacidad de la simulacion.
-        const PanelSimulacion = L.Control.extend({
-          onAdd() {
-            const panel = L.DomUtil.create('section', 'panel-simulacion')
-            panel.setAttribute('aria-label', 'Información de la simulación')
-
-            // Evitar que la interacción con el panel mueva el mapa.
-            L.DomEvent.disableClickPropagation(panel)
-            L.DomEvent.disableScrollPropagation(panel)
-
-            const titulo = document.createElement('h2')
-            titulo.textContent = datos.titulo
-            panel.append(titulo)
-
-            const unidad = document.createElement('p')
-            unidad.textContent = `Unidad: ${datos.unidad}`
-            panel.append(unidad)
-
-            const lista = document.createElement('ul')
-            lista.className = 'leyenda-simulacion'
-
-            for (const entrada of datos.leyenda) {
-              const fila = document.createElement('li')
-
-              const muestra = document.createElement('span')
-              muestra.className = 'leyenda-color'
-              muestra.style.backgroundColor = entrada.color
-              muestra.setAttribute('aria-hidden', 'true')
-
-              const texto = document.createElement('span')
-              texto.textContent = `${entrada.etiqueta} ${datos.unidad}`
-
-              fila.append(muestra, texto)
-              lista.append(fila)
-            }
-
-            panel.append(lista)
-
-            const etiqueta = document.createElement('label')
-            etiqueta.className = 'control-opacidad'
-
-            const valor = document.createElement('span')
-            const opacidadInicial = Math.round((simulacion.options.opacity ?? 0.7) * 100)
-            valor.textContent = 'Opacidad: ' + opacidadInicial + ' %'
-
-            const deslizador = document.createElement('input')
-            deslizador.type = 'range'
-            deslizador.min = '0'
-            deslizador.max = '100'
-            deslizador.step = '5'
-            deslizador.value = String(opacidadInicial)
-            deslizador.setAttribute('aria-label', 'Opacidad de la simulación')
-
-            deslizador.addEventListener('input', () => {
-              const porcentaje = Number(deslizador.value)
-              simulacion.setOpacity(porcentaje / 100)
-              valor.textContent = `Opacidad: ${porcentaje} %`
-            })
-
-            etiqueta.append(valor, deslizador)
-            panel.append(etiqueta)
-
-            const detalles = document.createElement('details')
-            const resumen = document.createElement('summary')
-            resumen.textContent = 'Cómo interpretar el mapa'
-
-            const explicacion = document.createElement('p')
-            explicacion.textContent =
-              'Los colores representan intervalos de velocidad potencial de ' +
-              'propagación, no probabilidades de incendio ni niveles de riesgo. ' +
-              'Por ejemplo, 10 m/min expresa una velocidad modelada de diez metros ' +
-              'por minuto bajo las condiciones del escenario. No muestra el avance ' +
-              'de un incendio desde un punto de ignición.'
-
-            const escenario = document.createElement('p')
-            escenario.textContent = datos.descripcion
-
-            detalles.append(resumen, explicacion, escenario)
-            panel.append(detalles)
-
-            return panel
-          },
-        })
-
-        const panelSimulacion = new PanelSimulacion({
-          position: 'bottomright',
-        })
-        panelSimulacion.addTo(instancia)
-
-        // Ocultar la leyenda cuando se desactive la capa.
-        simulacion.on('remove', () => panelSimulacion.remove())
-        simulacion.on('add', () => panelSimulacion.addTo(instancia))
-        L.control.layers(
-          {},
-          {
-            'Incendios históricos EGIF': incendios,
-            [`${datos.titulo} (${datos.unidad})`]: simulacion,
-          },
-          { collapsed: false },
-        ).addTo(instancia)
-      } catch (error) {
-        if (cancelacion.signal.aborted) return
-        console.error('Error al cargar la simulación:', error)
-      }
-    }
-
-    void cargarSimulacion()
     async function cargarIncendios() {
       try {
         const respuesta = await fetch('/api/incendios', {
@@ -210,16 +74,35 @@ export default function App() {
         if (cancelacion.signal.aborted) return
 
         for (const incendio of datos) {
-          // Usar texto para no interpretar los datos como HTML.
+          // Insertar los datos como texto, sin interpretar HTML.
           const contenido = document.createElement('div')
-          contenido.style.whiteSpace = 'pre-line'
-          contenido.textContent =
-            `Incendio histórico EGIF\n` +
-            `Parte: ${incendio.numeroParte}\n` +
-            `Provincia (código): ${incendio.provincia}\n` +
-            `Municipio (código): ${incendio.municipio}\n` +
-            `Detección: ${incendio.fechaDeteccion.replace('T', ' ')}\n` +
-            `Localización registrada; no representa el perímetro quemado.`
+          contenido.className = 'incendio-ficha'
+          const titulo = document.createElement('h3')
+          titulo.textContent = 'Incendio histórico EGIF'
+          const campos = document.createElement('dl')
+          for (const [etiqueta, valor] of [
+            ['Parte', incendio.numeroParte],
+            ['Provincia (código)', incendio.provincia],
+            ['Municipio (código)', incendio.municipio],
+            ['Detección', incendio.fechaDeteccion.replace('T', ' ')],
+            ['Causa', describirCausa(incendio.causaCodigo)],
+            ['Superficie arbolada', incendio.superficieArbolada?.toLocaleString('es-ES', {
+              maximumFractionDigits: 4,
+            }) ?? 'Sin datos'],
+            ['Superficie no arbolada', incendio.superficieNoArbolada?.toLocaleString('es-ES', {
+              maximumFractionDigits: 4,
+            }) ?? 'Sin datos'],
+          ]) {
+            const termino = document.createElement('dt')
+            termino.textContent = etiqueta
+            const detalle = document.createElement('dd')
+            detalle.textContent = valor
+            campos.append(termino, detalle)
+          }
+          const nota = document.createElement('p')
+          nota.className = 'incendio-nota'
+          nota.textContent = ''
+          contenido.append(titulo, campos, nota)
 
           L.circleMarker([incendio.latitud, incendio.longitud], {
             radius: 5,
@@ -227,7 +110,7 @@ export default function App() {
             fillColor: '#f87171',
             fillOpacity: 0.8,
           })
-            .bindPopup(contenido)
+            .bindPopup(contenido, { className: 'incendio-popup', minWidth: 280, maxWidth: 330 })
             .addTo(incendios)
         }
 
@@ -258,6 +141,7 @@ export default function App() {
     // Liberar recursos al desmontar el componente.
     return () => {
       cancelacion.abort()
+      limpiarSimulaciones()
       observador.disconnect()
       instancia.remove()
       mapa.current = null
