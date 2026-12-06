@@ -20,4 +20,9 @@ public class AemetImportController {
     public AemetImportService.Resultado importar() throws Exception {
         return service.importar();
     }
+    
+    @PostMapping("/importar/online")
+    public AemetImportService.Resultado importarOnline() throws Exception {
+        return service.importarOnline();
+    }
 }

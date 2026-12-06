@@ -10,6 +10,12 @@ import org.springframework.stereotype.Service;
 import io.forestguard.aemet.reader.AemetJsonReader;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.LocalDate;
+import java.util.List;
+
+import io.forestguard.aemet.client.AemetClient;
+import io.forestguard.aemet.dto.MeteorologiaDiaria;
+
 @Service
 public class AemetImportService {
 
@@ -19,12 +25,14 @@ public class AemetImportService {
     private final JsonMapper mapper;
     private final Path archivo;
     private final String topic;
+    private final AemetClient client;
 
     public AemetImportService(
             AemetJsonReader reader,
             AemetNormalizador normalizador,
             KafkaTemplate<String, String> kafka,
             JsonMapper mapper,
+            AemetClient client,
             @Value("${forestguard.aemet.input-file}") String archivo,
             @Value("${forestguard.kafka.topic}") String topic) {
         this.reader = reader;
@@ -33,14 +41,31 @@ public class AemetImportService {
         this.mapper = mapper;
         this.archivo = Path.of(archivo);
         this.topic = topic;
+        this.client = client;
     }
 
     public Resultado importar() throws Exception {
-        // Validar todos los registros antes de comenzar los envíos.
         var registros = reader.leer(archivo).stream()
                 .map(normalizador::convertir)
                 .toList();
 
+        return publicar(registros);
+    }
+
+    public Resultado importarOnline() throws Exception {
+        var registros = client.obtenerDiarios(
+                "8072Y",
+                LocalDate.of(2021, 7, 18),
+                LocalDate.of(2021, 7, 25))
+                .stream()
+                .map(normalizador::convertir)
+                .toList();
+
+        return publicar(registros);
+    }
+
+    private Resultado publicar(List<MeteorologiaDiaria> registros)
+            throws Exception {
         int confirmados = 0;
 
         for (var registro : registros) {
