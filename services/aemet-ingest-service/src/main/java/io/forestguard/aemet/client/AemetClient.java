@@ -42,18 +42,30 @@ public class AemetClient {
             throw new IllegalArgumentException("Rango de fechas incorrecto");
         }
 
-        // Primera petición: obtener la dirección de descarga.
+        String json = descargar(
+                "/valores/climatologicos/diarios/datos"
+                + "/fechaini/{desde}/fechafin/{hasta}/estacion/{estacion}",
+                desde + "T00:00:00UTC", hasta + "T23:59:59UTC", estacion);
+        var registros = mapper.readValue(json, ObservacionDiariaAemet[].class);
+        if (registros == null || registros.length == 0) {
+            throw new IllegalStateException("AEMET no contiene observaciones");
+        }
+        return List.of(registros);
+    }
+
+    public String obtenerPrediccionHoraria(String municipio) {
+        return descargar("/prediccion/especifica/municipio/horaria/{municipio}", municipio);
+    }
+
+    public String obtenerEstacion(String estacion) {
+        return descargar("/valores/climatologicos/inventarioestaciones/estaciones/{estacion}", estacion);
+    }
+
+    private String descargar(String ruta, Object... parametros) {
         var respuesta = http.get()
-                .uri(
-                    "https://opendata.aemet.es/opendata/api"
-                    + "/valores/climatologicos/diarios/datos"
-                    + "/fechaini/{desde}/fechafin/{hasta}/estacion/{estacion}",
-                    desde + "T00:00:00UTC",
-                    hasta + "T23:59:59UTC",
-                    estacion)
+                .uri("https://opendata.aemet.es/opendata/api" + ruta, parametros)
                 .header("api_key", apiKey)
-                .retrieve()
-                .body(AemetRespuesta.class);
+                .retrieve().body(AemetRespuesta.class);
 
         if (respuesta == null || !Integer.valueOf(200).equals(respuesta.estado())) {
             throw new IllegalStateException(
@@ -82,13 +94,6 @@ public class AemetClient {
             throw new IllegalStateException("Descarga AEMET vacia");
         }
 
-        var registros = mapper.readValue(
-                json, ObservacionDiariaAemet[].class);
-
-        if (registros == null || registros.length == 0) {
-            throw new IllegalStateException("AEMET no contiene observaciones");
-        }
-
-        return List.of(registros);
+        return json;
     }
 }
