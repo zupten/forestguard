@@ -2,6 +2,8 @@ import { describirCausa } from './datos/causasEgif'
 import { useEffect, useRef, useState } from 'react'
 import * as L from 'leaflet'
 import { agregarSimulaciones } from './simulaciones'
+import { crearMeteorologiaIncendio } from './meteorologiaIncendio'
+import PrediccionHoraria from './PrediccionHoraria'
 
 const BARX: L.LatLngTuple = [39.016944, -0.304722]
 const INCENDIO: L.LatLngTuple = [39.041747, -0.293315]
@@ -104,14 +106,34 @@ export default function App() {
           nota.textContent = ''
           contenido.append(titulo, campos, nota)
 
-          L.circleMarker([incendio.latitud, incendio.longitud], {
-            radius: 5,
-            color: '#b91c1c',
-            fillColor: '#f87171',
-            fillOpacity: 0.8,
-          })
-            .bindPopup(contenido, { className: 'incendio-popup', minWidth: 280, maxWidth: 330 })
+          const marcador = L.circleMarker(
+            [incendio.latitud, incendio.longitud],
+            {
+              radius: 5,
+              color: '#b91c1c',
+              fillColor: '#f87171',
+              fillOpacity: 0.8,
+            },
+          )
+            .bindPopup(contenido, {
+              className: 'incendio-popup',
+              minWidth: 280,
+              maxWidth: 330,
+              maxHeight: 360,
+            })
             .addTo(incendios)
+
+          contenido.append(
+            crearMeteorologiaIncendio(
+              incendio.numeroParte,
+              cancelacion.signal,
+              () => {
+                if (marcador.isPopupOpen()) {
+                  marcador.getPopup()?.update()
+                }
+              },
+            ),
+          )
         }
 
         setEstado(`${datos.length} incendios históricos cargados`)
@@ -178,9 +200,13 @@ export default function App() {
         </nav>
       </header>
 
-      <section aria-label="Mapa de estudio" className="min-h-0 flex-1">
-        <div ref={contenedor} />
-      </section>
+      <div className="vista-territorial min-h-0 flex-1">
+        <section aria-label="Mapa de estudio" className="mapa-estudio">
+          <div ref={contenedor} />
+        </section>
+
+        <PrediccionHoraria />
+      </div>
 
       <footer className="border-t border-slate-200 bg-white px-5 py-3 text-sm">
         <p role="status">{estado}</p>
