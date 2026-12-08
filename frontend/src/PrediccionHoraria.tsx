@@ -236,6 +236,8 @@ export default function PrediccionHoraria() {
 
                     <p className="prediccion-nota">
                         Fuente: AEMET · HR: humedad relativa · mm: precipitación.
+                        Dir.: dirección de procedencia del viento (SO: suroeste).
+                        Viento y racha máxima en km/h.
                         «—» indica ausencia de datos.
                     </p>
                 </>

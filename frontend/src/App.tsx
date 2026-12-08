@@ -1,5 +1,5 @@
 import { describirCausa } from './datos/causasEgif'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as L from 'leaflet'
 import { agregarSimulaciones } from './simulaciones'
 import { crearMeteorologiaIncendio } from './meteorologiaIncendio'
@@ -27,7 +27,38 @@ export default function App() {
   const contenedor = useRef<HTMLDivElement>(null)
   const mapa = useRef<L.Map | null>(null)
   const [estado, setEstado] = useState('Cargando incendios...')
+  const [anioSeleccionado, setAnioSeleccionado] = useState('')
+  const [aniosDisponibles, setAniosDisponibles] = useState<string[]>([])
+  const [causaSeleccionada, setCausaSeleccionada] = useState('')
+  const [causasDisponibles, setCausasDisponibles] = useState<string[]>([])
+  const [superficieMinima, setSuperficieMinima] = useState('')
+  const [superficieMaxima, setSuperficieMaxima] = useState('')
 
+  const minimo = superficieMinima === '' ? null : Number(superficieMinima)
+  const maximo = superficieMaxima === '' ? null : Number(superficieMaxima)
+
+  const superficieInvalida =
+    (minimo !== null && (!Number.isFinite(minimo) || minimo < 0)) ||
+    (maximo !== null && (!Number.isFinite(maximo) || maximo < 0)) ||
+    (minimo !== null && maximo !== null && minimo > maximo)
+
+  const capaIncendios = useRef<L.FeatureGroup | null>(null)
+  const marcadoresIncendios = useRef<
+    {
+      anio: string
+      causa: string
+      superficie: number | null
+      marcador: L.CircleMarker
+    }[]
+  >([])
+  const [registrosFiltro, setRegistrosFiltro] = useState<
+    {
+      anio: string
+      causa: string
+      superficie: number | null
+      marcador: L.CircleMarker
+    }[] | null
+  >(null)
   useEffect(() => {
     if (!contenedor.current) return
 
@@ -57,6 +88,8 @@ export default function App() {
 
     const cancelacion = new AbortController()
     const incendios = L.featureGroup().addTo(instancia)
+    capaIncendios.current = incendios
+    marcadoresIncendios.current = []
     const limpiarSimulaciones = agregarSimulaciones(instancia, cancelacion.signal)
     L.control.layers({}, { 'Incendios históricos EGIF': incendios }, {
       collapsed: false,
@@ -75,6 +108,23 @@ export default function App() {
         const datos: Incendio[] = await respuesta.json()
         if (cancelacion.signal.aborted) return
 
+        setAniosDisponibles(
+          [...new Set(datos.map((incendio) =>
+            incendio.fechaDeteccion.slice(0, 4),
+          ))].sort().reverse(),
+        )
+
+        setCausasDisponibles(
+          [...new Set(
+            datos.map((incendio) => incendio.causaCodigo?.trim() || 'SIN_DATO'),
+          )].sort((a, b) =>
+            describirCausa(a === 'SIN_DATO' ? null : a).localeCompare(
+              describirCausa(b === 'SIN_DATO' ? null : b),
+              'es',
+            ),
+          ),
+        )
+
         for (const incendio of datos) {
           // Insertar los datos como texto, sin interpretar HTML.
           const contenido = document.createElement('div')
@@ -88,10 +138,10 @@ export default function App() {
             ['Municipio (código)', incendio.municipio],
             ['Detección', incendio.fechaDeteccion.replace('T', ' ')],
             ['Causa', describirCausa(incendio.causaCodigo)],
-            ['Superficie arbolada', incendio.superficieArbolada?.toLocaleString('es-ES', {
+            ['Superficie arbolada (ha)', incendio.superficieArbolada?.toLocaleString('es-ES', {
               maximumFractionDigits: 4,
             }) ?? 'Sin datos'],
-            ['Superficie no arbolada', incendio.superficieNoArbolada?.toLocaleString('es-ES', {
+            ['Superficie no arbolada (ha)', incendio.superficieNoArbolada?.toLocaleString('es-ES', {
               maximumFractionDigits: 4,
             }) ?? 'Sin datos'],
           ]) {
@@ -122,6 +172,16 @@ export default function App() {
               maxHeight: 360,
             })
             .addTo(incendios)
+          marcadoresIncendios.current.push({
+            anio: incendio.fechaDeteccion.slice(0, 4),
+            causa: incendio.causaCodigo?.trim() || 'SIN_DATO',
+            superficie:
+              incendio.superficieArbolada != null &&
+                incendio.superficieNoArbolada != null
+                ? incendio.superficieArbolada + incendio.superficieNoArbolada
+                : null,
+            marcador,
+          })
 
           contenido.append(
             crearMeteorologiaIncendio(
@@ -135,7 +195,7 @@ export default function App() {
             ),
           )
         }
-
+        setRegistrosFiltro([...marcadoresIncendios.current])
         setEstado(`${datos.length} incendios históricos cargados`)
 
         if (datos.length > 0) {
@@ -147,8 +207,8 @@ export default function App() {
       } catch (error) {
         if (cancelacion.signal.aborted) return
 
-      console.error('Error al cargar los incendios:', error)
-      setEstado('No se pudieron cargar los incendios. Comprueba la API.')
+        console.error('Error al cargar los incendios:', error)
+        setEstado('No se pudieron cargar los incendios. Comprueba la API.')
       }
     }
 
@@ -165,10 +225,70 @@ export default function App() {
       cancelacion.abort()
       limpiarSimulaciones()
       observador.disconnect()
+      capaIncendios.current = null
+      marcadoresIncendios.current = []
       instancia.remove()
       mapa.current = null
     }
   }, [])
+
+  const visibles = useMemo(() => {
+    if (superficieInvalida) return []
+
+    const filtrarSuperficie = minimo !== null || maximo !== null
+
+    return (registrosFiltro ?? []).filter(
+      ({ anio, causa, superficie }) =>
+        (anioSeleccionado === '' || anio === anioSeleccionado) &&
+        (causaSeleccionada === '' || causa === causaSeleccionada) &&
+        (
+          !filtrarSuperficie ||
+          (
+            superficie !== null &&
+            (minimo === null || superficie >= minimo) &&
+            (maximo === null || superficie <= maximo)
+          )
+        ),
+    )
+  }, [
+    registrosFiltro,
+    anioSeleccionado,
+    causaSeleccionada,
+    minimo,
+    maximo,
+    superficieInvalida,
+  ])
+
+  // El efecto solo sincroniza los marcadores de Leaflet.
+  useEffect(() => {
+    const capa = capaIncendios.current
+    if (!capa) return
+
+    mapa.current?.closePopup()
+    capa.clearLayers()
+
+    for (const { marcador } of visibles) {
+      capa.addLayer(marcador)
+    }
+  }, [visibles])
+
+  // El texto se calcula directamente, sin actualizar otro estado.
+  const descripcionCausa = causaSeleccionada === ''
+    ? 'todas las causas'
+    : describirCausa(
+      causaSeleccionada === 'SIN_DATO' ? null : causaSeleccionada,
+    )
+
+  const descripcionSuperficie = minimo !== null || maximo !== null
+    ? ` · superficie: ${minimo ?? 0}–${maximo ?? 'sin límite'} ha`
+    : ''
+
+  const estadoVisible = registrosFiltro === null
+    ? estado
+    : superficieInvalida
+      ? 'Rango de superficie incorrecto.'
+      : `${visibles.length} incendios históricos · ${anioSeleccionado || 'todos los años'
+      } · ${descripcionCausa}${descripcionSuperficie}`
 
   return (
     <main className="flex h-full flex-col bg-slate-100 text-slate-900">
@@ -198,6 +318,71 @@ export default function App() {
             Zona de prueba
           </button>
         </nav>
+        <label className="mt-3 flex items-center gap-2 text-sm">
+          Año del incendio
+          <select
+            className="rounded border border-slate-300 bg-white px-3 py-2"
+            value={anioSeleccionado}
+            onChange={(evento) => setAnioSeleccionado(evento.target.value)}
+            disabled={aniosDisponibles.length === 0}
+          >
+            <option value="">Todos los años</option>
+            {aniosDisponibles.map((anio) => (
+              <option key={anio} value={anio}>
+                {anio}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="mt-3 flex items-center gap-2 text-sm">
+          Causa del incendio
+          <select
+            className="min-w-0 max-w-full rounded border border-slate-300 bg-white px-3 py-2"
+            value={causaSeleccionada}
+            onChange={(evento) => setCausaSeleccionada(evento.target.value)}
+            disabled={causasDisponibles.length === 0}
+          >
+            <option value="">Todas las causas</option>
+            {causasDisponibles.map((causa) => (
+              <option key={causa} value={causa}>
+                {describirCausa(causa === 'SIN_DATO' ? null : causa)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+          <label className="flex items-center gap-2">
+            Superficie mínima (ha)
+            <input
+              type="number"
+              min="0"
+              step="any"
+              placeholder="Sin mínimo"
+              value={superficieMinima}
+              onChange={(evento) => setSuperficieMinima(evento.target.value)}
+              className="w-32 rounded border border-slate-300 bg-white px-3 py-2"
+            />
+          </label>
+
+          <label className="flex items-center gap-2">
+            Superficie máxima (ha)
+            <input
+              type="number"
+              min="0"
+              step="any"
+              placeholder="Sin máximo"
+              value={superficieMaxima}
+              onChange={(evento) => setSuperficieMaxima(evento.target.value)}
+              className="w-32 rounded border border-slate-300 bg-white px-3 py-2"
+            />
+          </label>
+        </div>
+
+        {superficieInvalida && (
+          <p role="alert" className="mt-2 text-sm text-red-700">
+            Introduce valores no negativos y un mínimo menor o igual al máximo.
+          </p>
+        )}
       </header>
 
       <div className="vista-territorial min-h-0 flex-1">
@@ -209,7 +394,7 @@ export default function App() {
       </div>
 
       <footer className="border-t border-slate-200 bg-white px-5 py-3 text-sm">
-        <p role="status">{estado}</p>
+        <p role="status">{estadoVisible}</p>
         <p>
           Azul: estación BARX · Rojo: incendios históricos EGIF.
           Simulación local con parámetros de copas simplificados.
