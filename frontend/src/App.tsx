@@ -1,9 +1,11 @@
+import { codigoMunicipio, describirMunicipio, describirProvincia } from './datos/municipiosEgif'
 import { describirCausa } from './datos/causasEgif'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as L from 'leaflet'
 import { agregarSimulaciones } from './simulaciones'
 import { crearMeteorologiaIncendio } from './meteorologiaIncendio'
 import PrediccionHoraria from './PrediccionHoraria'
+import EstadisticasIncendios from './EstadisticasIncendios'
 
 const BARX: L.LatLngTuple = [39.016944, -0.304722]
 const INCENDIO: L.LatLngTuple = [39.041747, -0.293315]
@@ -11,7 +13,6 @@ const INCENDIO: L.LatLngTuple = [39.041747, -0.293315]
 // Encuadre general que incluye la península, Baleares y Canarias.
 const ESPANA = L.latLngBounds([27.5, -18.5], [44.2, 4.5])
 const ZONA_PRUEBA = L.latLngBounds(BARX, INCENDIO).pad(0.8)
-
 export default function App() {
   type Incendio = {
     numeroParte: string
@@ -33,6 +34,8 @@ export default function App() {
   const [causasDisponibles, setCausasDisponibles] = useState<string[]>([])
   const [superficieMinima, setSuperficieMinima] = useState('')
   const [superficieMaxima, setSuperficieMaxima] = useState('')
+  const [municipioSeleccionado, setMunicipioSeleccionado] = useState('')
+  const [municipiosDisponibles, setMunicipiosDisponibles] = useState<string[]>([])
 
   const minimo = superficieMinima === '' ? null : Number(superficieMinima)
   const maximo = superficieMaxima === '' ? null : Number(superficieMaxima)
@@ -49,6 +52,7 @@ export default function App() {
       causa: string
       superficie: number | null
       marcador: L.CircleMarker
+      municipio: string
     }[]
   >([])
   const [registrosFiltro, setRegistrosFiltro] = useState<
@@ -57,6 +61,7 @@ export default function App() {
       causa: string
       superficie: number | null
       marcador: L.CircleMarker
+      municipio: string
     }[] | null
   >(null)
   useEffect(() => {
@@ -124,7 +129,13 @@ export default function App() {
             ),
           ),
         )
-
+        setMunicipiosDisponibles(
+          [...new Set(
+            datos.map((incendio) =>
+              codigoMunicipio(incendio.provincia, incendio.municipio),
+            ),
+          )].sort((a, b) => describirMunicipio(a).localeCompare(describirMunicipio(b), 'es')),
+        )
         for (const incendio of datos) {
           // Insertar los datos como texto, sin interpretar HTML.
           const contenido = document.createElement('div')
@@ -134,8 +145,8 @@ export default function App() {
           const campos = document.createElement('dl')
           for (const [etiqueta, valor] of [
             ['Parte', incendio.numeroParte],
-            ['Provincia (código)', incendio.provincia],
-            ['Municipio (código)', incendio.municipio],
+            ['Provincia', describirProvincia(incendio.provincia)],
+            ['Municipio', describirMunicipio(codigoMunicipio(incendio.provincia, incendio.municipio))],
             ['Detección', incendio.fechaDeteccion.replace('T', ' ')],
             ['Causa', describirCausa(incendio.causaCodigo)],
             ['Superficie arbolada (ha)', incendio.superficieArbolada?.toLocaleString('es-ES', {
@@ -173,6 +184,7 @@ export default function App() {
             })
             .addTo(incendios)
           marcadoresIncendios.current.push({
+            municipio: codigoMunicipio(incendio.provincia, incendio.municipio),
             anio: incendio.fechaDeteccion.slice(0, 4),
             causa: incendio.causaCodigo?.trim() || 'SIN_DATO',
             superficie:
@@ -238,8 +250,9 @@ export default function App() {
     const filtrarSuperficie = minimo !== null || maximo !== null
 
     return (registrosFiltro ?? []).filter(
-      ({ anio, causa, superficie }) =>
+      ({ anio, causa, municipio, superficie }) =>
         (anioSeleccionado === '' || anio === anioSeleccionado) &&
+        (municipioSeleccionado === '' || municipio === municipioSeleccionado) &&
         (causaSeleccionada === '' || causa === causaSeleccionada) &&
         (
           !filtrarSuperficie ||
@@ -257,6 +270,7 @@ export default function App() {
     minimo,
     maximo,
     superficieInvalida,
+    municipioSeleccionado,
   ])
 
   // El efecto solo sincroniza los marcadores de Leaflet.
@@ -282,13 +296,15 @@ export default function App() {
   const descripcionSuperficie = minimo !== null || maximo !== null
     ? ` · superficie: ${minimo ?? 0}–${maximo ?? 'sin límite'} ha`
     : ''
-
+  const descripcionMunicipio = municipioSeleccionado === ''
+    ? 'todos los municipios'
+    : describirMunicipio(municipioSeleccionado)
   const estadoVisible = registrosFiltro === null
     ? estado
     : superficieInvalida
       ? 'Rango de superficie incorrecto.'
       : `${visibles.length} incendios históricos · ${anioSeleccionado || 'todos los años'
-      } · ${descripcionCausa}${descripcionSuperficie}`
+      } · ${descripcionMunicipio} · ${descripcionCausa}${descripcionSuperficie}`
 
   return (
     <main className="flex h-full flex-col bg-slate-100 text-slate-900">
@@ -330,6 +346,22 @@ export default function App() {
             {aniosDisponibles.map((anio) => (
               <option key={anio} value={anio}>
                 {anio}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="mt-3 flex items-center gap-2 text-sm">
+          Municipio
+          <select
+            className="min-w-0 max-w-full rounded border border-slate-300 bg-white px-3 py-2"
+            value={municipioSeleccionado}
+            onChange={(evento) => setMunicipioSeleccionado(evento.target.value)}
+            disabled={municipiosDisponibles.length === 0}
+          >
+            <option value="">Todos los municipios</option>
+            {municipiosDisponibles.map((municipio) => (
+              <option key={municipio} value={municipio}>
+                {describirMunicipio(municipio)}
               </option>
             ))}
           </select>
@@ -392,7 +424,16 @@ export default function App() {
 
         <PrediccionHoraria />
       </div>
-
+      <EstadisticasIncendios
+        registros={visibles}
+        mensaje={
+          registrosFiltro === null
+            ? estado
+            : superficieInvalida
+              ? 'Corrige el rango de superficie para consultar las estadísticas.'
+              : null
+        }
+      />
       <footer className="border-t border-slate-200 bg-white px-5 py-3 text-sm">
         <p role="status">{estadoVisible}</p>
         <p>
